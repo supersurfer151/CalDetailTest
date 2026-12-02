@@ -4,7 +4,7 @@
 // that view and light up the matching half of the packages window.
 // Any link with data-cfg-open="<id>" (menu, footer) scrolls here and opens that service; ids that aren't an
 // add-on or service (like "exterior-detailing") open the packages.
-import { ITEMS, PACKAGES, ADDONS, ADDON_GROUPS, MORE, PRICING_NOTE } from "./packages.js?v=20261112c";
+import { ITEMS, PACKAGES, ADDONS, ADDON_GROUPS, MORE, PRICING_NOTE } from "./packages.js?v=20261127a";
 
 const IMG_DIR = "assets/cd/";
 const GROUP_CAT = { protect: "exterior", interior: "interior" };   // add-on group → the half of the car it belongs to
@@ -323,7 +323,7 @@ function init(root) {
   }
   async function startViewer() {
     if (!canUseWebGL()) { root.classList.add("no-3d"); status.hidden = true; return; }
-    const { createCarViewer } = await import("./car.js?v=20261112c");
+    const { createCarViewer } = await import("./car.js?v=20261127a");
     viewer = createCarViewer(canvasBox, {
       reducedMotion,
       onProgress: (f) => { status.textContent = `Loading vehicle ${Math.round(f * 100)}%`; },

@@ -92,10 +92,10 @@ function updateSummary() {
     : `<li class="empty">Click a part of the boat and tick the services you want.</li>`;
   form.querySelector("button[type=submit]").disabled = !items.length;
 
-  // Shrink wrap pricing published on the current site: $25/ft under 30 ft, $30/ft over 30 ft or with a tower/flybridge
+  // Shrink wrap pricing: $25/ft, or $35/ft with the mast up or a tower
   const len = parseFloat(form.elements.feet.value);
   if (selected.has("wrap") && len > 0) {
-    const rate = len >= 30 || form.elements.tower.checked ? 30 : 25;
+    const rate = form.elements.tower.checked ? 35 : 25;
     estimate.textContent = `Shrink wrap estimate: ${len} ft × $${rate}/ft = $${Math.round(len * rate).toLocaleString()} (add-ons quoted separately)`;
     estimate.hidden = false;
   } else {
@@ -156,7 +156,7 @@ async function startViewer() {
     return;
   }
   status.textContent = "Loading 3D boat…";
-  const { createBoatViewer, ZONES } = await import("./boat.js?v=20261112c");
+  const { createBoatViewer, ZONES } = await import("./boat.js?v=20261127a");
   viewer = createBoatViewer(stage, {
     onProgress: (p) => (status.textContent = `Loading 3D boat… ${Math.round(p * 100)}%`),
     onReady: () => { status.hidden = true; stage.classList.add("is-ready"); viewer.select(current); },

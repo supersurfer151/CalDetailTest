@@ -1,6 +1,6 @@
 // Shared pieces for every v2 page: the build sheet (services the visitor picked, kept between pages),
 // the quote drawer that emails it, the toast, and the wipe transition between the menu and the garages.
-import { VEHICLES, CONTACT, lookup } from "./data.js";
+import { VEHICLES, CONTACT, BOAT_RATES, lookup, money } from "./data.js";
 
 const KEY = "cd-build-v1";
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -30,7 +30,44 @@ export const build = {
   remove(k) { picked.delete(k); write(); emit(k); },
   on(fn) { subs.add(fn); return () => subs.delete(fn); },
 };
-window.addEventListener("storage", (e) => { if (e.key === KEY) { picked = read(); emit(null); } });
+window.addEventListener("storage", (e) => {
+  if (e.key === KEY) { picked = read(); emit(null); }
+  if (e.key === SIZE_KEY) { sizes = readSizes(); sizeSubs.forEach((fn) => fn(null)); }
+});
+
+// ---------------- Size the prices are shown for (car: car / truck / SUV, boat: up to / over 30 ft) ----------------
+const SIZE_KEY = "cd-size-v1";
+function readSizes() {
+  try { const o = JSON.parse(localStorage.getItem(SIZE_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+}
+let sizes = readSizes();
+const sizeSubs = new Set();
+export const sizePick = {
+  get(veh) {
+    const list = VEHICLES[veh]?.pk?.sizes;
+    if (!list) return null;
+    return list.some((x) => x.id === sizes[veh]) ? sizes[veh] : list[0].id;
+  },
+  name(veh) { const id = sizePick.get(veh); return VEHICLES[veh]?.pk?.sizes.find((x) => x.id === id)?.name || ""; },
+  set(veh, id) {
+    if (sizePick.get(veh) === id) return;
+    sizes = { ...sizes, [veh]: id };
+    try { localStorage.setItem(SIZE_KEY, JSON.stringify(sizes)); } catch { /* private mode: keep in memory */ }
+    sizeSubs.forEach((fn) => fn(veh));
+  },
+  on(fn) { sizeSubs.add(fn); return () => sizeSubs.delete(fn); },
+};
+
+// The listed price of a picked item, as text: "$700", "Hull $25/ft · Topside $45/ft", "Call for pricing" or ""
+export function priceLine(s) {
+  const pk = VEHICLES[s.veh]?.pk;
+  if (s.kind === "package" && pk) {
+    const p = pk.packages.find((x) => x.id === s.pkg);
+    return p ? pk.price(p, sizePick.get(s.veh)).map(([k, v]) => (k ? `${k} ${v}` : v)).join(" · ") : "";
+  }
+  if (!s.price) return "";
+  return typeof s.price === "object" ? money(s.price[sizePick.get(s.veh)]) : s.price;
+}
 
 // ---------------- Toast ----------------
 let toastEl, toastTimer;
@@ -89,9 +126,13 @@ function mountSheet() {
           <label>Phone<input name="phone" type="tel" autocomplete="tel" /></label>
         </div>
         <label>Vehicle or boat<input name="vehicle" type="text" placeholder="Year, make and model" /></label>
+        <label data-car-only>Vehicle size<select name="size">${VEHICLES.car.pk.sizes.map((x) => `<option value="${x.id}">${x.name}</option>`).join("")}</select></label>
         <div class="row" data-boat-only>
           <label>Boat length (ft)<input name="feet" type="number" min="5" max="150" inputmode="decimal" placeholder="e.g. 24" /></label>
-          <label class="tick"><input name="tower" type="checkbox" /> Tower or flybridge</label>
+          <div class="ticks">
+            <label class="tick"><input name="story" type="checkbox" /> Second story</label>
+            <label class="tick"><input name="tower" type="checkbox" /> Mast up or tower</label>
+          </div>
         </div>
         <label data-boat-only>Where is it kept?<input name="location" type="text" placeholder="Marina, town or driveway" /></label>
         <label>Message<textarea name="message" rows="3" placeholder="Condition, timing, questions"></textarea></label>
@@ -104,7 +145,14 @@ function mountSheet() {
   document.body.append(scrim, sheet);
 
   const form = sheet.querySelector("form");
-  form.addEventListener("input", renderEstimate);
+  form.addEventListener("input", (e) => {
+    if (e.target.name === "size") sizePick.set("car", e.target.value);
+    if (e.target.name === "feet") {
+      const len = parseFloat(e.target.value);
+      if (len > 0) sizePick.set("boat", len > 30 ? "over30" : "upto30");
+    }
+    renderEstimate();
+  });
   form.addEventListener("submit", (e) => { e.preventDefault(); send(form); });
   sheet.querySelector(".sheet-list").addEventListener("click", (e) => {
     const k = e.target.closest("[data-remove]")?.dataset.remove;
@@ -129,25 +177,54 @@ function renderSheet() {
     items.forEach((s) => (groups[s.veh] ||= []).push(s));
     list.innerHTML = Object.entries(groups).map(([veh, arr]) => `
       <div class="sheet-group">
-        <h3>${VEHICLES[veh].name}<a href="${VEHICLES[veh].page}" data-wipe="${VEHICLES[veh].name}">Edit</a></h3>
-        ${pkgFirst(arr).map((s) => `<div class="sheet-item"><span>${esc(s.name)}<small>${esc(s.short)}</small></span><button type="button" data-remove="${s.key}" aria-label="Remove ${esc(s.name)}">×</button></div>`).join("")}
+        <h3>${VEHICLES[veh].name}${VEHICLES[veh].pk ? `<span class="sheet-size">${esc(sizePick.name(veh))}</span>` : ""}<a href="${VEHICLES[veh].page}" data-wipe="${VEHICLES[veh].name}">Edit</a></h3>
+        ${pkgFirst(arr).map((s) => { const pr = priceLine(s); return `<div class="sheet-item"><span>${esc(s.name)}<small>${esc(s.short)}</small>${pr ? `<b class="sheet-price">${esc(pr)}</b>` : ""}</span><button type="button" data-remove="${s.key}" aria-label="Remove ${esc(s.name)}">×</button></div>`; }).join("")}
       </div>`).join("");
   }
   const hasBoat = items.some((s) => s.veh === "boat");
+  const hasCar = items.some((s) => s.veh === "car");
   sheet.querySelectorAll("[data-boat-only]").forEach((el) => (el.hidden = !hasBoat));
+  sheet.querySelectorAll("[data-car-only]").forEach((el) => (el.hidden = !hasCar));
+  sheet.querySelector("form").elements.size.value = sizePick.get("car");
   renderEstimate();
 }
 
-// Shrink wrap pricing: $25/ft under 30 ft, $30/ft at 30 ft and over or with a tower/flybridge
-function renderEstimate() {
+// Estimate from the listed prices: car packages and individual services by size, boat work by length
+function estimateLines() {
   const f = sheet.querySelector("form").elements;
-  const out = sheet.querySelector(".sheet-estimate");
+  const items = build.list().map(lookup).filter(Boolean);
+  const lines = [];
+  const car = items.filter((s) => s.veh === "car" && (s.kind === "package" || s.kind === "single"));
+  if (car.length) {
+    const size = sizePick.get("car");
+    const total = car.reduce((n, s) => n + s.price[size], 0);
+    const parts = car.map((s) => `${s.name} ${money(s.price[size])}`).join(" + ");
+    lines.push(`Car (${sizePick.name("car")}): ${parts}${car.length > 1 ? ` = ${money(total)}` : ""}`);
+  }
   const len = parseFloat(f.feet.value);
-  if (build.has("boat:wrap") && len > 0) {
-    const rate = len >= 30 || f.tower.checked ? 30 : 25;
-    out.textContent = `Shrink wrap estimate: ${len} ft × $${rate}/ft = $${Math.round(len * rate).toLocaleString()} (add-ons quoted separately)`;
-    out.hidden = false;
-  } else out.hidden = true;
+  const boat = items.filter((s) => s.veh === "boat");
+  if (boat.length && len > 0) {
+    const ft = Math.round(len * 10) / 10;
+    const size = ft > 30 ? "over30" : "upto30";
+    for (const s of boat) {
+      if (s.kind === "package") {
+        const hull = s.rates.hull[size] * ft, top = s.rates.topside * ft;
+        const story = f.story.checked ? ` + second story ${money(BOAT_RATES.secondStory * ft)}` : "";
+        lines.push(`${s.name}, ${ft} ft: hull ${money(hull)}, topside ${money(top)}${story}`);
+      } else if (s.id === "hull-paint") lines.push(`Bottom paint, ${ft} ft: ${money(BOAT_RATES.bottomPaint * ft)}`);
+      else if (s.id === "wrap") lines.push(`Shrink wrap, ${ft} ft: ${money((f.tower.checked ? BOAT_RATES.wrapTall : BOAT_RATES.wrap) * ft)}`);
+    }
+  }
+  if (boat.some((s) => s.id === "wrap-door")) lines.push(`Zippered access door: ${money(BOAT_RATES.wrapDoor)}`);
+  const sand = BOAT_RATES.sanding;
+  if (boat.some((s) => s.id === "sanding")) lines.push(`Wet sanding, if your gel coat needs it: hull +${money(sand.hull)}, topside +$${sand.topside[0]}–$${sand.topside[1]}/ft`);
+  return lines;
+}
+function renderEstimate() {
+  const out = sheet.querySelector(".sheet-estimate");
+  const lines = estimateLines();
+  out.hidden = !lines.length;
+  out.innerHTML = lines.length ? `<b>Estimate from our listed prices</b>${lines.map((l) => `<span>${esc(l)}</span>`).join("")}<small>Anything without a listed price is quoted separately. We confirm every price in your quote.</small>` : "";
 }
 
 function send(form) {
@@ -166,7 +243,8 @@ function send(form) {
     const groups = {};
     items.forEach((s) => (groups[s.veh] ||= []).push(s));
     Object.entries(groups).forEach(([veh, arr]) => {
-      lines.push("", `${VEHICLES[veh].name}:`, ...pkgFirst(arr).map((s) => `- ${s.name}${s.kind === "package" ? " (package)" : ""}`));
+      const size = VEHICLES[veh].pk ? ` (${sizePick.name(veh)})` : "";
+      lines.push("", `${VEHICLES[veh].name}${size}:`, ...pkgFirst(arr).map((s) => { const pr = priceLine(s); return `- ${s.name}${s.kind === "package" ? " (package)" : ""}${pr ? `: ${pr}` : ""}`; }));
     });
     lines.push("");
   } else {
@@ -174,11 +252,12 @@ function send(form) {
   }
   if (f.vehicle.value) lines.push(`Vehicle / boat: ${f.vehicle.value}`);
   if (!f.feet.closest("[data-boat-only]").hidden) {
-    lines.push(`Boat length: ${f.feet.value ? f.feet.value + " ft" : "not sure"}${f.tower.checked ? " (has tower/flybridge)" : ""}`);
+    const extra = [f.story.checked && "second story", f.tower.checked && "mast up or tower"].filter(Boolean).join(", ");
+    lines.push(`Boat length: ${f.feet.value ? f.feet.value + " ft" : "not sure"}${extra ? ` (${extra})` : ""}`);
     if (f.location.value) lines.push(`Where it's kept: ${f.location.value}`);
-    const est = sheet.querySelector(".sheet-estimate");
-    if (!est.hidden) lines.push(est.textContent);
   }
+  const est = estimateLines();
+  if (est.length) lines.push("", "Estimate from your listed prices:", ...est.map((l) => `- ${l}`));
   if (f.message.value) lines.push("", f.message.value);
   lines.push("", "Thanks,", f.name.value.trim());
   if (f.phone.value) lines.push(f.phone.value);
@@ -235,6 +314,7 @@ export function wipeOut(w) {
 mountSheet();
 syncCounts(false);
 build.on((k) => { syncCounts(k !== null); if (isSheetOpen()) renderSheet(); });
+sizePick.on(() => { if (isSheetOpen()) renderSheet(); });
 
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-sheet-open]")) { e.preventDefault(); openSheet(); return; }

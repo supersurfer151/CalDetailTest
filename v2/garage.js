@@ -1,11 +1,11 @@
 // Garage page controller (car.html, boat.html, motorcycle.html). Builds the part rail, the markers and
 // the service panel from data.js, loads the right viewer, and runs the "click a part → zoom → pick
 // services" flow. Viewers share one interface: focus(id), setHover(id), setInsets({...}), start().
-// The car also has packages (../packages.js): its panel stays open beside the car as a packages window,
-// and clicking a part shows what each package does there plus that part's add-ons.
-import { VEHICLES, SERVICES, PACKAGES, ITEMS } from "./data.js";
-import { ADDONS, ADDON_GROUPS, MORE, PRICING_NOTE, packagesFor } from "../packages.js";
-import { build, toast, openSheet, isSheetOpen, wipeTo, wipeOut } from "./ui.js";
+// The car and the boat also have packages (V.pk in data.js): the panel stays open beside the model as a
+// packages window with prices for the chosen size, and clicking a part shows what each package does
+// there plus that part's add-ons.
+import { VEHICLES, SERVICES, money } from "./data.js";
+import { build, sizePick, toast, openSheet, isSheetOpen, wipeTo, wipeOut } from "./ui.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -19,9 +19,13 @@ const zones = V.zones;
 const zoneById = Object.fromEntries(zones.map((z) => [z.id, z]));
 const keyOf = (id) => `${veh}:${id}`;
 
-// Packages (car only)
-const PK = !!V.packages;
+// Packages (car and boat)
+const P = V.pk || null;
+const PK = !!P;
 if (PK) document.body.classList.add("has-pk");
+const PACKAGES = P ? P.packages : [];
+const ITEMS = P ? P.items : {};
+const curSize = () => sizePick.get(veh);
 const pkKey = (id) => keyOf("pkg-" + id);
 const pkById = Object.fromEntries(PACKAGES.map((p) => [p.id, p]));
 const chosenPkg = () => (PK && PACKAGES.find((p) => build.has(pkKey(p.id)))?.id) || null;
@@ -106,7 +110,7 @@ function serviceHTML(id, i) {
     <div class="svc-row">
       <button class="svc-main" type="button" aria-expanded="false" aria-controls="svc-${id}">
         <span class="svc-num">${pad(i + 1)}</span>
-        <span class="svc-text"><span class="svc-name">${s.name}</span><span class="svc-short">${s.short}</span></span>
+        <span class="svc-text"><span class="svc-name">${s.name}</span><span class="svc-short">${s.short}</span>${priceTag(id)}</span>
         <span class="svc-more-ic" aria-hidden="true"></span>
       </button>
       <button class="svc-add" type="button" aria-pressed="${on}" aria-label="Add ${s.name} to build sheet">${on ? "✓" : "+"}</button>
@@ -124,10 +128,28 @@ function serviceHTML(id, i) {
 }
 const listHTML = (ids) => `<ol class="p-list">${ids.map(serviceHTML).join("")}</ol>`;
 
-// ----- packages window (car) -----
-const pkItems = (p) => [...p.exterior, ...p.interior];
+// Prices: a number by size (shown for the size picked above the packages) or a line of text
+function priceText(s) {
+  if (!s.price) return "";
+  return typeof s.price === "object" ? money(s.price[curSize()]) : s.price;
+}
+function priceTag(id) {
+  const s = SERVICES[id], t = priceText(s);
+  if (!t) return "";
+  const call = t.includes("$") ? "" : " is-call";
+  // size-based prices update in place; fixed lines keep each part on one line ("Topside +$150–$200/ft")
+  return typeof s.price === "object"
+    ? `<span class="svc-price" data-svc-price="${id}">${t}</span>`
+    : `<span class="svc-price${call}">${t.split(" · ").map((x) => `<span class="nw">${x}</span>`).join(" · ")}</span>`;
+}
+
+// ----- packages window (car and boat) -----
+const pkItems = (p) => p.cols.flatMap((c) => c.keys);
 const onlyIn = (k) => PACKAGES.filter((p) => pkItems(p).includes(k)).length === 1;
-const isExt = (k) => ["paint", "wheels"].includes(ITEMS[k].zone);
+function pkPriceHTML(p) {
+  const rows = P.price(p, curSize());
+  return rows.length === 1 && !rows[0][0] ? `<b>${rows[0][1]}</b>` : rows.map(([k, v]) => `<span><small>${k}</small>${v}</span>`).join("");
+}
 function pkItemHTML(p, k, off) {
   const it = ITEMS[k];
   const star = it.star && !off;
@@ -136,56 +158,86 @@ function pkItemHTML(p, k, off) {
 }
 function pkHTML(p, i, openId) {
   const on = chosenPkg() === p.id, open = p.id === openId;
-  const lacks = p.lacks || [];
-  const col = (title, keys) => `<div><p class="pk-col-t">${title}</p><ul>${keys.map((k) => pkItemHTML(p, k, false)).join("")}${lacks.filter((k) => isExt(k) === (title === "Exterior")).map((k) => pkItemHTML(p, k, true)).join("")}</ul></div>`;
+  const col = (c) => `<div><p class="pk-col-t">${c.t}</p><ul>${c.keys.map((k) => pkItemHTML(p, k, false)).join("")}${(c.off || []).map((k) => pkItemHTML(p, k, true)).join("")}</ul></div>`;
   const up = p.upsell && pkById[p.upsell.to];
   return `
   <article class="pk${p.badge ? " is-rec" : ""}${on ? " is-on" : ""}${open ? " is-open" : ""}" data-pk="${p.id}" style="--i:${i}">
     ${p.badge ? `<span class="pk-badge">${p.badge}</span>` : ""}
     <button class="pk-head" type="button" aria-expanded="${open}" aria-controls="pk-${p.id}">
-      <span class="pk-n">${pkItems(p).length} services</span>
-      <span class="pk-title">${p.name} <span>Detail</span></span>
+      <span class="pk-n">${P.count(p)}</span>
+      <span class="pk-title">${p.name} <span>${p.tail}</span></span>
       <span class="pk-line">${p.line}</span>
+      <span class="pk-price${p.price ? "" : " is-rates"}" data-pk-price="${p.id}">${pkPriceHTML(p)}</span>
       <span class="pk-dot" aria-hidden="true"></span>
       <span class="sr pk-state">${on ? ", selected" : ""}</span>
     </button>
     <div class="pk-body" id="pk-${p.id}"${open ? "" : " inert"}><div class="pk-in"><div class="pk-pad">
-      <div class="pk-cols">${col("Exterior", p.exterior)}${col("Interior", p.interior)}</div>
+      <div class="pk-cols">${p.cols.map(col).join("")}</div>
+      ${P.note ? `<p class="pk-note">${P.note}</p>` : ""}
       <button class="pk-pick" type="button" aria-pressed="${on}">${on ? `✓ ${p.full} selected` : `Choose ${p.name}`}</button>
       ${up ? `<button class="pk-up" type="button" data-to="${up.id}"><span>${p.upsell.text}</span><b>Upgrade to ${up.name} →</b></button>` : ""}
     </div></div></div>
   </article>`;
 }
+function sizeHTML() {
+  const size = curSize();
+  return `
+  <div class="pk-size" role="group" aria-label="${P.sizeLabel}: prices shown for">
+    <span class="pk-size-k">${P.sizeLabel}</span>
+    <span class="pk-size-opts">${P.sizes.map((s) => `<button type="button" data-size="${s.id}" aria-pressed="${s.id === size}">${s.name}</button>`).join("")}</span>
+  </div>`;
+}
 function packagesHTML() {
   const openId = chosenPkg() || PACKAGES[0].id;
+  const groups = Object.entries(P.addons.groups).map(([g, label]) => [label, P.addons.ids.filter((id) => SERVICES[id].group === g)]).filter(([, ids]) => ids.length);
   return `
+  ${sizeHTML()}
   <div class="pk-list" role="group" aria-label="Detail packages">${PACKAGES.map((p, i) => pkHTML(p, i, openId)).join("")}</div>
-  <p class="pk-trust"><span class="stars" aria-hidden="true">★★★★★</span> 4.8 average Google rating · Certified XPEL installer</p>
-  <section class="pk-sec" aria-label="Add-ons">
-    <h3 class="pk-sec-t">Add-ons</h3>
-    <p class="pk-sec-sub">Add them to any package, or book them on their own.</p>
-    ${Object.entries(ADDON_GROUPS).map(([g, label]) => `<p class="pk-grp">${label}</p>${listHTML(ADDONS.filter((a) => a.group === g).map((a) => a.id))}`).join("")}
+  <p class="pk-trust"><span class="stars" aria-hidden="true">★★★★★</span> ${P.trust}</p>
+  ${P.singles ? `<section class="pk-sec" aria-label="${P.singles.title}">
+    <h3 class="pk-sec-t">${P.singles.title}</h3>
+    <p class="pk-sec-sub">${P.singles.sub}</p>
+    ${listHTML(P.singles.ids)}
+  </section>` : ""}
+  <section class="pk-sec" aria-label="${P.addons.title}">
+    <h3 class="pk-sec-t">${P.addons.title}</h3>
+    <p class="pk-sec-sub">${P.addons.sub}</p>
+    ${groups.map(([label, ids]) => `<p class="pk-grp">${label}</p>${listHTML(ids)}`).join("")}
   </section>
-  <details class="pk-more">
-    <summary>More services <span class="pk-more-n">${MORE.length}</span></summary>
-    ${listHTML(MORE.map((m) => m.id))}
-  </details>`;
+  ${P.more.length ? `<details class="pk-more">
+    <summary>More services <span class="pk-more-n">${P.more.length}</span></summary>
+    ${listHTML(P.more)}
+  </details>` : ""}`;
 }
 function zoneHTML(z) {
-  const rows = packagesFor(z.id);
-  const addons = z.services.filter((id) => SERVICES[id].kind === "addon");
-  const more = z.services.filter((id) => SERVICES[id].kind !== "addon");
+  const rows = P.rowsFor(z.id);
+  const kind = (id) => SERVICES[id].kind;
+  const singles = z.services.filter((id) => kind(id) === "single");
+  const addons = z.services.filter((id) => kind(id) === "addon");
+  const more = z.services.filter((id) => kind(id) !== "single" && kind(id) !== "addon");
   const chosen = chosenPkg();
+  const size = curSize();
   return `
   ${rows.length ? `<p class="pz-t">In our packages</p>
   <div class="pz">${rows.map(({ pkg, items }) => `
     <button class="pz-row${pkg.id === chosen ? " is-on" : ""}${pkg.badge ? " is-rec" : ""}" type="button" data-pk="${pkg.id}" aria-pressed="${pkg.id === chosen}" aria-label="${pkg.full}: ${items.map((it) => it.t).join(", ")}">
       <span class="pz-name">${pkg.name}${pkg.badge ? `<em>${pkg.badge}</em>` : ""}</span>
+      <span class="pz-price" data-pz-price="${pkg.id}">${P.zonePrice(pkg, z.id, size)}</span>
       <span class="pz-items">${items.map((it) => (it.star ? `<b>${it.t}</b>` : it.t)).join(" · ")}</span>
       <span class="pk-dot" aria-hidden="true"></span>
     </button>`).join("")}</div>` : ""}
+  ${singles.length ? `<p class="pz-t">On its own</p>${listHTML(singles)}` : ""}
   ${addons.length ? `<p class="pz-t">Add-ons for this part</p>${listHTML(addons)}` : ""}
-  ${more.length ? `<p class="pz-t">${rows.length || addons.length ? "Also available" : "Services"}</p>${listHTML(more)}` : ""}`;
+  ${more.length ? `<p class="pz-t">${rows.length || addons.length || singles.length ? "Also available" : "Services"}</p>${listHTML(more)}` : ""}`;
+}
+// Picking another size re-prices everything on screen in place (open cards stay open)
+function syncPrices() {
+  if (!PK) return;
+  const size = curSize();
+  $$("[data-pk-price]", content).forEach((el) => (el.innerHTML = pkPriceHTML(pkById[el.dataset.pkPrice])));
+  $$("[data-pz-price]", content).forEach((el) => (el.textContent = P.zonePrice(pkById[el.dataset.pzPrice], focus, size)));
+  $$("[data-svc-price]", content).forEach((el) => (el.textContent = priceText(SERVICES[el.dataset.svcPrice])));
+  $$(".pk-size button", content).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.size === size)));
 }
 
 function setHead({ count, kick, up, title, blurb }) {
@@ -204,7 +256,7 @@ function renderPanel(id, { headOnly = false } = {}) {
   const pkView = isPkView(id);
   panel.classList.toggle("is-pk", pkView);
   if (pkView) {
-    setHead({ count: i >= 0 && [i + 1, zones.length], kick: i < 0 && "Car detailing", title: "Choose your detail", blurb: `${PRICING_NOTE}. Pick a package and any extras, then request a quote.<span class="p-blurb-x"> Tap any part of the car to see what we do there.</span>` });
+    setHead({ count: i >= 0 && [i + 1, zones.length], kick: i < 0 && P.kick, title: P.title, blurb: `${P.blurb}<span class="p-blurb-x"> Tap any part of the ${V.name.toLowerCase()} to see what we do there.</span>` });
     if (headOnly) return;
     content.innerHTML = packagesHTML();
   } else {
@@ -223,9 +275,10 @@ function syncFoot() {
   const note = $(".p-foot-note");
   if (PK) {
     const chosen = chosenPkg();
-    const extras = build.list().filter((k) => k.startsWith("car:") && !k.startsWith("car:pkg-")).length;
-    const ex = extras ? `${extras} add-on${extras > 1 ? "s" : ""}` : "";
-    note.innerHTML = chosen ? `<b>${pkById[chosen].full}</b>${ex ? ` + ${ex}` : ""}` : ex ? `${ex} · no package yet` : "No package chosen yet";
+    const extras = build.list().filter((k) => k.startsWith(veh + ":") && !k.startsWith(veh + ":pkg-")).length;
+    const ex = extras ? `${extras} extra${extras > 1 ? "s" : ""}` : "";
+    const price = chosen ? P.footPrice(pkById[chosen], curSize()) : "";
+    note.innerHTML = chosen ? `<b>${pkById[chosen].full}</b>${price ? ` · ${price}` : ""}${ex ? ` + ${ex}` : ""}` : ex ? `${ex} · no package yet` : "No package chosen yet";
     syncPkBar(chosen, ex);
   } else note.textContent = n ? `${n} service${n > 1 ? "s" : ""} on your build sheet` : "Tap + to add a service to your build sheet";
 }
@@ -267,7 +320,7 @@ function choosePkg(id, { keep = false } = {}) {
   PACKAGES.forEach((p) => { if (p.id !== next && build.has(pkKey(p.id))) build.remove(pkKey(p.id)); });
   if (next) build.toggle(pkKey(next));
   toast(next ? `${pkById[next].full} selected` : `${pkById[was].full} removed`);
-  if (next === "ultimate") carModel?.shine?.();
+  if (veh === "car" && next === "ultimate") carModel?.shine?.();
 }
 function openPk(id) {
   $$(".pk", content).forEach((el) => {
@@ -310,9 +363,12 @@ function syncPicked() {
   syncFoot();
 }
 build.on(syncPicked);
+sizePick.on((v) => { if (v === veh) { syncPrices(); syncFoot(); } });
 
 content.addEventListener("click", (e) => {
   const t = e.target;
+  const sz = t.closest("[data-size]");
+  if (sz) { sizePick.set(veh, sz.dataset.size); return; }
   const pk = t.closest(".pk");
   if (pk) {
     if (t.closest(".pk-head")) { if (!pk.classList.contains("is-open")) openPk(pk.dataset.pk); }

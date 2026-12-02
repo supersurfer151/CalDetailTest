@@ -150,6 +150,12 @@ export function loadBoat(rig, { onProgress, reducedMotion } = {}) {
         anchors: [],
         box: null,
       },
+      // the packages window: the whole boat, slowly turning
+      full: {
+        view: { look: V3(0, H * 0.4, 0), az: az(0.62), el: 0.2, R: L * 0.52, fov: 28, spin: true },
+        anchors: [],
+        box: null,
+      },
     };
 
     const amt = { hi: [0, 0, 0, 0, 0], dim: [0, 0, 0, 0, 0], wrap: 0 };
@@ -170,7 +176,7 @@ export function loadBoat(rig, { onProgress, reducedMotion } = {}) {
         for (let i = 1; i < 5; i++) {
           const id = IDS[i];
           const hiT = Math.min(1, (hover === id && focus !== id ? 0.8 : 0) + (focus === id ? 0.3 : 0) + (hover === "whole" && focus !== "whole" ? 0.4 : 0));
-          const dimT = focus && focus !== "whole" && focus !== id ? 1 : 0;
+          const dimT = focus && focus !== "whole" && focus !== "full" && focus !== id ? 1 : 0;
           amt.hi[i] += (hiT - amt.hi[i]) * k;
           amt.dim[i] += (dimT - amt.dim[i]) * k;
           U.uHi.value[i] = amt.hi[i];

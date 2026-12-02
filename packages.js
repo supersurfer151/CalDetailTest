@@ -10,7 +10,10 @@
 //             `zone` is the part of the 3D car they belong to (paint, wheels, glass, lights, interior).
 //   MORE      other services we still offer; listed under "More services".
 //   quote     which box to tick in the main site's contact form.
-// Photos are paths inside assets/cd/.
+//   SIZES     the vehicle sizes prices are listed for. `price` on a package or individual service is
+//             { car, truck, suv } in dollars; ADDON_PRICE is shown on every add-on instead of a number.
+//   SINGLES   individual services: just the inside or just the outside, priced by size.
+// Photos are paths inside assets/cd/. Prices are shown on the v2 site only.
 
 export const ITEMS = {
   wash:      { t: "Exterior wash", zone: "paint" },
@@ -29,12 +32,14 @@ export const ITEMS = {
 export const PACKAGES = [
   {
     id: "ultimate", name: "Ultimate", full: "Ultimate Detail", badge: "Recommended",
+    price: { car: 600, truck: 650, suv: 700 },
     line: "Our full detail, finished with a buff wax for a deep, glossy shine.",
     exterior: ["washDecon", "wheels", "buff"],
     interior: ["plastics", "vacuum", "mats", "leather", "windows", "jambs"],
   },
   {
     id: "premium", name: "Premium", full: "Premium Detail",
+    price: { car: 300, truck: 350, suv: 400 },
     line: "Everything in Ultimate except the buff wax.",
     exterior: ["washDecon", "wheels"],
     interior: ["plastics", "vacuum", "mats", "leather", "windows", "jambs"],
@@ -43,12 +48,37 @@ export const PACKAGES = [
   },
   {
     id: "basic", name: "Basic", full: "Basic Detail",
+    price: { car: 200, truck: 250, suv: 300 },
     line: "The essentials: a wash, clean wheels and an interior detail.",
     exterior: ["wash", "wheels"],
     interior: ["interior"],
     upsell: { to: "premium", text: "Premium adds decontamination, leather conditioning, door jambs and more" },
   },
 ];
+
+export const SIZES = [
+  { id: "car", name: "Car" },
+  { id: "truck", name: "Truck" },
+  { id: "suv", name: "SUV" },
+];
+
+// Just the inside or just the outside. Together they cover what Premium does.
+export const SINGLES = [
+  { id: "interior-detail", zone: "interior", quote: "auto-detailing",
+    name: "Interior Detail", short: "Just the inside",
+    price: { car: 150, truck: 200, suv: 250 },
+    desc: "The inside of the car on its own: every surface you touch cleaned, the carpets and mats vacuumed and the leather conditioned.",
+    img: "cfg/mercedes-amg-interior-dashboard-blue-ambient-pembroke.jpg",
+    incl: ["Plastic scrubbing", "Vacuum", "Floor mats", "Leather conditioning", "Inside windows", "Door jambs"] },
+  { id: "exterior-detail", zone: "paint", quote: "auto-detailing",
+    name: "Exterior Detail", short: "Just the outside",
+    price: { car: 150, truck: 200, suv: 250 },
+    desc: "The outside of the car on its own: a hand wash and decontamination that pulls bonded grime out of the paint, plus clean wheels and tires.",
+    img: "cfg/audi-rs7-covered-soap-wash-driveway-pembroke.jpg",
+    incl: ["Exterior wash & decontamination", "Wheel & tire cleaning"] },
+];
+
+export const ADDON_PRICE = "Call for pricing";
 
 export const ADDON_GROUPS = { protect: "Protect the finish", interior: "Interior extras" };
 

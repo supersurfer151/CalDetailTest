@@ -1,15 +1,21 @@
 // Every service on the site lives here: the garages (car / boat / motorcycle), the build sheet and the
 // quote email all read from this one file. To change a service, edit it here and everything updates.
 //
-//   SERVICES[id]  name, short (one line), desc (2–3 sentences), img, optional facts [[label, value]], incl [bullets]
+//   SERVICES[id]  name, short (one line), desc (2–3 sentences), img, optional facts [[label, value]], incl [bullets],
+//                 price: a number by size ({ car, truck, suv }) or a line of text ("$25/ft", "Call for pricing")
 //   VEHICLES      each vehicle's parts ("zones"); a zone lists the service ids shown when you click that part.
 //                 The same service can appear on more than one part (e.g. ceramic coating on hull and topside).
+//                 `pk` is the vehicle's packages window (car and boat): sizes, packages, prices and add-ons.
 //
-// Car packages and add-ons live in ../packages.js (shared with the main site) and are merged in below.
-import { PACKAGES, ADDONS, MORE, ITEMS } from "../packages.js";
+// Car packages, prices and add-ons live in ../packages.js (shared with the main site) and are merged in below.
+// Boat packages and per-foot prices are further down in this file (BOAT_PACKAGES).
+import { PACKAGES as CAR_PACKAGES, ADDONS, ADDON_GROUPS, ADDON_PRICE, MORE, ITEMS as CAR_ITEMS, SIZES as CAR_SIZES, SINGLES } from "../packages.js";
 
 const CD = "../assets/cd/";
 const TH = "../assets/cd/thumb/";
+
+export const money = (n) => "$" + n.toLocaleString("en-US");
+const perFt = (n) => `$${n}/ft`;
 
 export const CONTACT = {
   phone: "781-635-2928",
@@ -22,18 +28,48 @@ export const CONTACT = {
   facebook: "https://www.facebook.com/CallahanDetail/",
 };
 
+// ---------------- Boat prices (per foot of boat length) ----------------
+export const BOAT_RATES = {
+  secondStory: 15,                       // added per foot to either package
+  sanding: { hull: 100, topside: [150, 200] },   // hull: flat $100 extra; topside: per foot
+  bottomPaint: 25,
+  wrap: 25, wrapTall: 35,                // shrink wrap; mast up or tower
+  wrapDoor: 50,                          // flat
+};
+
 export const SERVICES = {
-  // ---------------- Car: packages, add-ons and more services come from ../packages.js (see CAR below) ----------------
+  // ---------------- Car: packages, individual services, add-ons and more services come from ../packages.js ----------------
 
   // ---------------- Boat ----------------
-  "hull-clean": {
-    name: "Hull Cleaning & Polish", short: "Oxidation out, gel coat restored", img: TH + "blue-boat-hull-lettering-pembroke-marina-detail.jpg",
-    desc: "Waterline prep, machine compound and polish to remove oxidation and restore the gel coat. Boats with heavy oxidation or years without correction need extra compounding, which we price in up front.",
-    facts: [["Pricing", "Per linear foot"], ["Where", "Your marina or yard"]],
+  // Hull and topside polishing are the boat packages (BOAT_PACKAGES below); these are the extras.
+  sanding: {
+    kind: "addon", group: "prep",
+    name: "Wet Sanding", short: "For gel coat too far gone for a compound", img: TH + "blue-boat-bow-anchor-detail-dry-dock-pembroke.jpg",
+    price: `Hull +$${BOAT_RATES.sanding.hull} · Topside +$${BOAT_RATES.sanding.topside[0]}–$${BOAT_RATES.sanding.topside[1]}/ft`,
+    desc: "When oxidation, staining or old repairs go deeper than a compound can reach, we wet sand the gel coat first, then finish it with your polish and sealant package.",
+    facts: [["Hull", `+$${BOAT_RATES.sanding.hull}`], ["Topside", `+$${BOAT_RATES.sanding.topside[0]}–$${BOAT_RATES.sanding.topside[1]} per foot`]],
   },
   "hull-paint": {
+    kind: "addon", group: "prep",
     name: "Hull Painting & Bottom Paint", short: "Scuffed, taped & painted", img: TH + "white-yacht-dry-dock-detail-pembroke-ma.jpg",
+    price: `Bottom paint ${perFt(BOAT_RATES.bottomPaint)}`,
     desc: "Bottom paint application after a light scuff and a taped waterline, so the line stays crisp and the paint bonds properly.",
+    facts: [["Bottom paint", `$${BOAT_RATES.bottomPaint} per foot`]],
+  },
+  wrap: {
+    kind: "addon", group: "wrap",
+    name: "Boat Shrink Wrapping", short: "Off-season protection, fitted to your boat", img: TH + "boat-shrink-wrap-storage-yard-pembroke.jpg",
+    price: `${perFt(BOAT_RATES.wrap)} · Mast up or tower ${perFt(BOAT_RATES.wrapTall)}`,
+    desc: "A tight, waterproof seal that keeps snow, ice, moisture, debris and pests out from November through spring launch. Measured and fitted to your boat, not stretched from a template. Jet skis too.",
+    facts: [["Price", `$${BOAT_RATES.wrap} per foot`], ["Mast up or tower", `$${BOAT_RATES.wrapTall} per foot`], ["Book", "October – early November"]],
+    incl: ["Heat-sealed marine-grade film", "Built-in vents against mildew", "Reinforced strapping for wind and snow load", "Support poles and padding to protect canvas, rails and antennas", "Done at your marina, storage yard or driveway"],
+  },
+  "wrap-door": {
+    kind: "addon", group: "wrap",
+    name: "Zippered Access Door", short: "Get to your gear during storage", img: TH + "sailboat-wrapped-storage-detail-pembroke-marina.jpg",
+    price: `$${BOAT_RATES.wrapDoor}`,
+    facts: [["Price", `$${BOAT_RATES.wrapDoor}`]],
+    desc: "An add-on to the shrink wrap: a zippered door so you can get to gear inside the boat during storage without cutting the wrap.",
   },
   "marine-ceramic": {
     name: "Marine Ceramic Coating", short: "Hydrophobic shine & UV protection", img: TH + "boat-bow-hull-teal-stripe-detail-pembroke.jpg",
@@ -44,10 +80,6 @@ export const SERVICES = {
     name: "XPEL Marine Paint Protection Film", short: "Film for high-wear areas", img: TH + "tiara-boat-cabin-side-stripe-pembroke-marina.jpg",
     desc: "Marine-grade film for high-wear areas prone to abrasion and staining. It lasts significantly longer than coatings and can be replaced in sections if an area takes damage. Certified XPEL Marine installer.",
     facts: [["Film", "XPEL Marine"], ["Repairs", "Replaceable in sections"]],
-  },
-  "top-detail": {
-    name: "Topside Detailing", short: "Fiberglass, metal & vinyl", img: TH + "boat-gunwale-side-deck-sunset-pembroke-waterfront.jpg",
-    desc: "Fiberglass compounding, metal polishing and vinyl conditioning for the deck, gunwales and cockpit: everything above the waterline you walk on and sit in.",
   },
   "top-teak": {
     name: "Teak Cleaning & Varnishing", short: "Weathered teak brought back", img: TH + "boat-cabin-exterior-wood-trim-pembroke-waterfront.jpg",
@@ -68,16 +100,6 @@ export const SERVICES = {
   "metal-polish": {
     name: "Metal Polishing", short: "Stainless & aluminum hardware", img: TH + "center-console-boat-bow-pembroke-dock.jpg",
     desc: "Polish for stainless and aluminum hardware, rod holders and fittings.",
-  },
-  wrap: {
-    name: "Boat Shrink Wrapping", short: "Off-season protection, fitted to your boat", img: TH + "boat-shrink-wrap-storage-yard-pembroke.jpg",
-    desc: "A tight, waterproof seal that keeps snow, ice, moisture, debris and pests out from November through spring launch. Measured and fitted to your boat, not stretched from a template. Jet skis too.",
-    facts: [["Under 30 ft", "$25 per foot"], ["Over 30 ft / tower / flybridge", "$30 per foot"], ["Book", "October – early November"]],
-    incl: ["Heat-sealed marine-grade film", "Built-in vents against mildew", "Reinforced strapping for wind and snow load", "Support poles and padding to protect canvas, rails and antennas", "Done at your marina, storage yard or driveway"],
-  },
-  "wrap-door": {
-    name: "Zippered Access Door", short: "Get to your gear during storage", img: TH + "sailboat-wrapped-storage-detail-pembroke-marina.jpg",
-    desc: "An add-on to the shrink wrap: a zippered door so you can get to gear inside the boat during storage without cutting the wrap.",
   },
 
   // ---------------- Motorcycle ----------------
@@ -118,43 +140,126 @@ export const SERVICES = {
   },
 };
 
-// Car packages, add-ons and more services from ../packages.js, in the same shape as the rest
-for (const p of PACKAGES) {
-  SERVICES["pkg-" + p.id] = { kind: "package", pkg: p.id, name: p.full, short: p.line };
-}
-for (const a of ADDONS) SERVICES[a.id] = { ...a, kind: "addon", img: a.img && CD + a.img };
+// ---------------- Boat detailing packages ----------------
+// Hull and topside are each priced per foot. Hull: up to 30 ft / over 30 ft. Topside: one rate.
+// The 3-Step adds a compound pass: +$15/ft on the hull, +$20/ft on the topside.
+const BOAT_ITEMS = {
+  hullCompound: { t: "Machine compound", zone: "hull", star: true, note: "Cuts through heavier oxidation and chalky gel coat before the polish" },
+  hullPolish:   { t: "Machine polish", zone: "hull" },
+  hullSeal:     { t: "Sealant", zone: "hull" },
+  topCompound:  { t: "Machine compound", zone: "topside", star: true },
+  topPolish:    { t: "Machine polish", zone: "topside" },
+  topSeal:      { t: "Sealant", zone: "topside" },
+};
+const BOAT_SIZES = [
+  { id: "upto30", name: "Up to 30 ft" },
+  { id: "over30", name: "Over 30 ft" },
+];
+const BOAT_PACKAGES = [
+  {
+    id: "3step", name: "3-Step", full: "3-Step Polish & Sealant", tail: "Polish & Sealant", steps: 3,
+    line: "Compound, polish and sealant, for heavier oxidation and chalky gel coat.",
+    rates: { hull: { upto30: 40, over30: 45 }, topside: 65 },
+    cols: [{ t: "Hull", keys: ["hullCompound", "hullPolish", "hullSeal"] }, { t: "Topside", keys: ["topCompound", "topPolish", "topSeal"] }],
+  },
+  {
+    id: "2step", name: "2-Step", full: "2-Step Polish & Sealant", tail: "Polish & Sealant", steps: 2,
+    line: "Machine polish and sealant, for gel coat with light oxidation.",
+    rates: { hull: { upto30: 25, over30: 30 }, topside: 45 },
+    cols: [{ t: "Hull", keys: ["hullPolish", "hullSeal"], off: ["hullCompound"] }, { t: "Topside", keys: ["topPolish", "topSeal"], off: ["topCompound"] }],
+    upsell: { to: "3step", text: "Add a compound step for heavier oxidation" },
+  },
+];
+
+// ---------------- Car packages from ../packages.js, in the same shape as the boat's ----------------
+const isExt = (k) => ["paint", "wheels"].includes(CAR_ITEMS[k].zone);
+const CAR_PKGS = CAR_PACKAGES.map((p) => ({
+  ...p, tail: "Detail",
+  cols: [
+    { t: "Exterior", keys: p.exterior, off: (p.lacks || []).filter(isExt) },
+    { t: "Interior", keys: p.interior, off: (p.lacks || []).filter((k) => !isExt(k)) },
+  ],
+}));
+
+for (const s of SINGLES) SERVICES[s.id] = { ...s, kind: "single", img: s.img && CD + s.img };
+for (const a of ADDONS) SERVICES[a.id] = { ...a, kind: "addon", price: ADDON_PRICE, img: a.img && CD + a.img };
 for (const m of MORE) SERVICES[m.id] = { ...m, kind: "more", img: m.img && CD + m.img };
-function zoneServices(zone) {
-  return [...ADDONS, ...MORE].filter((s) => s.zone === zone).map((s) => s.id);
+for (const p of [...CAR_PKGS, ...BOAT_PACKAGES]) {
+  SERVICES["pkg-" + p.id] = { kind: "package", pkg: p.id, name: p.full, short: p.line, price: p.price, rates: p.rates };
 }
-export { PACKAGES, ITEMS };
+function carZone(zone) {
+  return [...SINGLES, ...ADDONS, ...MORE].filter((s) => s.zone === zone).map((s) => s.id);
+}
+
+// What each package does on one part: [{ pkg, items: [ITEMS…] }], best package first
+function rowsFor(pk, zone) {
+  return pk.packages
+    .map((p) => ({ pkg: p, items: p.cols.flatMap((c) => c.keys).map((k) => pk.items[k]).filter((it) => it.zone === zone || (zone === "interior" && it.zone === "glass")) }))
+    .filter((r) => r.items.length);
+}
+
+const sizeName = (pk, id) => pk.sizes.find((s) => s.id === id)?.name || "";
+
+const CAR_PK = {
+  kick: "Car detailing", title: "Choose your detail",
+  blurb: "Prices are by vehicle size. Pick a package and any extras, then request a quote.",
+  sizeLabel: "Vehicle size", sizes: CAR_SIZES,
+  items: CAR_ITEMS, packages: CAR_PKGS,
+  count: (p) => `${p.cols.reduce((n, c) => n + c.keys.length, 0)} services`,
+  price: (p, size) => [["", money(p.price[size])]],
+  zonePrice: (p, zone, size) => money(p.price[size]),
+  footPrice: (p, size) => `${money(p.price[size])} (${sizeName(CAR_PK, size)})`,
+  singles: { title: "Individual services", sub: "Just the inside or just the outside, priced by size.", ids: SINGLES.map((s) => s.id) },
+  addons: { title: "Add-ons", sub: "Add them to any package, or book them on their own. Call or request a quote for pricing.", groups: ADDON_GROUPS, ids: ADDONS.map((a) => a.id) },
+  more: MORE.map((m) => m.id),
+  trust: "4.8 average Google rating · Certified XPEL installer",
+};
+CAR_PK.rowsFor = (zone) => rowsFor(CAR_PK, zone);
+
+const BOAT_PK = {
+  kick: "Boat detailing", title: "Choose your detail",
+  blurb: "Priced per foot of boat length. Pick a package and any extras, then request a quote.",
+  sizeLabel: "Boat length", sizes: BOAT_SIZES,
+  items: BOAT_ITEMS, packages: BOAT_PACKAGES,
+  count: (p) => `${p.steps} steps · hull & topside`,
+  price: (p, size) => [["Hull", perFt(p.rates.hull[size])], ["Topside", perFt(p.rates.topside)]],
+  zonePrice: (p, zone, size) => perFt(zone === "hull" ? p.rates.hull[size] : p.rates.topside),
+  footPrice: () => "",
+  note: `Boats with a second story: add $${BOAT_RATES.secondStory}/ft`,
+  addons: { title: "Add-ons", sub: "Book them with a package, or on their own.", groups: { prep: "Gel coat & paint", wrap: "Off-season" }, ids: ["sanding", "hull-paint", "wrap", "wrap-door"] },
+  more: ["marine-ceramic", "marine-ppf", "top-teak", "int-detail", "int-isinglass", "metal-restore", "metal-polish"],
+  trust: "4.8 average Google rating · Certified XPEL Marine installer",
+};
+BOAT_PK.rowsFor = (zone) => rowsFor(BOAT_PK, zone);
 
 export const VEHICLES = {
   car: {
     name: "Car", label: "Automotive", where: "Pembroke shop", page: "car.html",
-    intro: "Three detail packages, plus ceramic coating, XPEL paint protection film and interior add-ons, at our Pembroke shop.",
-    tips: ["The buff wax in our Ultimate Detail is a light paint correction: it lifts fine swirls and brings back the gloss.", "Add-ons work with any package, or on their own.", "Many owners pair XPEL film on the front end with ceramic coating everywhere else."],
-    packages: PACKAGES.map((p) => p.id),
+    intro: "Three detail packages from $200, interior-only and exterior-only details, plus ceramic coating, XPEL paint protection film and interior add-ons, at our Pembroke shop.",
+    tips: ["The buff wax in our Ultimate Detail is a light paint correction: it lifts fine swirls and brings back the gloss.", "Prices are by vehicle size: pick Car, Truck or SUV above the packages.", "Add-ons work with any package, or on their own.", "Many owners pair XPEL film on the front end with ceramic coating everywhere else."],
+    pk: CAR_PK,
     zones: [
-      { id: "paint", name: "Paint", blurb: "Wash, polish and protect the finish everyone sees first.", services: zoneServices("paint") },
-      { id: "wheels", name: "Wheels & Tires", blurb: "Brake dust, road salt and grime, gone from faces, barrels and tires.", services: zoneServices("wheels") },
-      { id: "glass", name: "Glass", blurb: "Clear glass inside and out, plus tint that cuts heat, glare and UV.", services: zoneServices("glass") },
-      { id: "lights", name: "Headlights", blurb: "Yellowed, hazy lenses made clear and bright again.", services: zoneServices("lights") },
-      { id: "interior", name: "Interior", blurb: "Seats, carpets and every surface you touch each time you drive.", services: zoneServices("interior") },
-      { id: "full", name: "Packages", blurb: "Pick a package, then add any extras.", services: zoneServices("full") },
+      { id: "paint", name: "Paint", blurb: "Wash, polish and protect the finish everyone sees first.", services: carZone("paint") },
+      { id: "wheels", name: "Wheels & Tires", blurb: "Brake dust, road salt and grime, gone from faces, barrels and tires.", services: carZone("wheels") },
+      { id: "glass", name: "Glass", blurb: "Clear glass inside and out, plus tint that cuts heat, glare and UV.", services: carZone("glass") },
+      { id: "lights", name: "Headlights", blurb: "Yellowed, hazy lenses made clear and bright again.", services: carZone("lights") },
+      { id: "interior", name: "Interior", blurb: "Seats, carpets and every surface you touch each time you drive.", services: carZone("interior") },
+      { id: "full", name: "Packages", blurb: "Pick a package, then add any extras.", services: carZone("full") },
     ],
   },
   boat: {
     name: "Boat", label: "Marine", where: "Mobile: we come to you", page: "boat.html",
-    intro: "Hull cleaning, topside detailing, ceramic coatings, XPEL Marine film and custom shrink wrap, delivered dockside or at your storage yard. We bring the water, equipment and marine-grade products to you.",
-    tips: ["Book shrink wrapping in October or early November, before the first hard freeze.", "Detailing is priced per linear foot and adjusted for condition.", "XPEL Marine film can be replaced in sections if an area takes damage."],
-    facts: [["Where", "Mobile: we come to you"], ["Detailing", "Priced per linear foot"], ["Shrink wrap", "$25–$30 per foot"], ["Certified", "XPEL Marine installer"]],
+    intro: "Polish and sealant packages priced per foot, plus wet sanding, bottom paint, ceramic coatings, XPEL Marine film and custom shrink wrap, done dockside or at your storage yard.",
+    tips: ["Book shrink wrapping in October or early November, before the first hard freeze.", "Heavier oxidation? The 3-Step adds a compound pass before the polish and sealant.", "XPEL Marine film can be replaced in sections if an area takes damage."],
+    facts: [["Where", "Mobile: we come to you"], ["Detailing", "From $25 per foot"], ["Shrink wrap", "$25–$35 per foot"], ["Certified", "XPEL Marine installer"]],
+    pk: BOAT_PK,
     zones: [
-      { id: "hull", name: "Hull", blurb: "Sides and bottom of the boat, from the waterline down.", services: ["hull-clean", "hull-paint", "marine-ceramic", "marine-ppf"] },
-      { id: "topside", name: "Topside & Deck", blurb: "Deck, gunwales and cockpit: everything above the waterline you walk on.", services: ["top-detail", "top-teak", "marine-ceramic"] },
+      { id: "hull", name: "Hull", blurb: "Sides and bottom of the boat, from the waterline down.", services: ["sanding", "hull-paint", "marine-ceramic", "marine-ppf"] },
+      { id: "topside", name: "Topside & Deck", blurb: "Deck, gunwales and cockpit: everything above the waterline you walk on.", services: ["sanding", "top-teak", "marine-ceramic"] },
       { id: "console", name: "Console & Interior", blurb: "Helm, console, seating, cabins and enclosed compartments.", services: ["int-detail", "int-isinglass"] },
       { id: "metal", name: "Metal & T-Top", blurb: "Stainless and aluminum: rails, rod holders, towers and fittings.", services: ["metal-restore", "metal-polish"] },
       { id: "whole", name: "Shrink Wrap", blurb: "Off-season protection for the whole boat, November through spring launch.", services: ["wrap", "wrap-door"] },
+      { id: "full", name: "Packages", blurb: "Pick a package, then add any extras.", services: [] },
     ],
   },
   moto: {

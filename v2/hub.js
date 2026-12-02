@@ -9,6 +9,12 @@ import { isSheetOpen, makeWipe, wipeOut } from "./ui.js";
 const REELS = [
   { src: "../assets/video/reel.mp4", poster: "../assets/cd/lamborghini-roadster-open-door-detail-pembroke.jpg", title: "Shop reel" },
 ];
+// The theater plays FILMS: the trailer first, then the reels. `tall` is a 9:16 cut used on portrait phones.
+// The home page's featured panel and the Watch tile loop a short muted clip of the trailer (data-loop).
+const FILMS = [
+  { src: "../assets/video/clean-getaway-trailer.mp4", tall: "../assets/video/clean-getaway-trailer-vertical.mp4", poster: "../assets/video/clean-getaway-loop.jpg", title: "Clean Getaway trailer" },
+  ...REELS,
+];
 
 const ORDER = ["home", "services", "work", "reviews", "about", "faq", "contact"];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -20,6 +26,7 @@ const tabs = $$(".tab");
 const tabRow = $(".tab-row");
 const ind = $(".tab-ind");
 let current = null;
+let loopsReady = false;
 
 // ---------------- Screens ----------------
 function show(id) {
@@ -39,6 +46,7 @@ function show(id) {
   if (id === "contact") { const f = $(".map iframe[data-src]"); if (f) { f.src = f.dataset.src; f.removeAttribute("data-src"); } }
   const sc = $(`#${id} .scroll`); if (sc) sc.scrollTop = 0;
   current = id;
+  syncLoops();
 }
 function moveIndicator() {
   const t = tabs.find((x) => x.hasAttribute("aria-current"));
@@ -110,22 +118,46 @@ else playBg(0);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) bgv.pause();
   else if (!reduced && theater.hidden) bgv.play().catch(() => {});
+  syncLoops();
 });
+
+// ---------------- Trailer loops (featured panel on wide screens, Watch tile on smaller ones) ----------------
+// Only the one that is showing plays, only on the home screen, and never with reduced motion.
+const loops = $$("video[data-loop]");
+function syncLoops() {
+  if (!loopsReady) return;   // show() runs before the theater below is set up
+  loops.forEach((v) => {
+    const on = !reduced && current === "home" && theater.hidden && !document.hidden && getComputedStyle(v).display !== "none";
+    if (on) {
+      if (!v.getAttribute("src")) v.src = v.dataset.loop;
+      v.play().catch(() => {});
+    } else if (!v.paused) v.pause();
+  });
+}
+matchMedia("(max-width: 1100px)").addEventListener("change", syncLoops);
 
 // ---------------- Theater ----------------
 const theater = $(".theater");
 const tv = $(".theater-video");
 const tlist = $(".theater-list");
+const portrait = matchMedia("(max-width: 860px) and (orientation: portrait)");
+let filmIdx = 0;
 function openTheater(i = 0) {
   theater.hidden = false;
   bgv.pause();
-  tlist.innerHTML = REELS.length > 1 ? REELS.map((r, n) => `<button type="button" data-reel="${n}">${r.title}</button>`).join("") : "";
+  tlist.innerHTML = FILMS.length > 1 ? FILMS.map((r, n) => `<button type="button" data-reel="${n}">${r.title}</button>`).join("") : "";
   playReel(i);
+  syncLoops();
   $(".theater-close").focus();
 }
 function playReel(i) {
-  tv.src = REELS[i].src;
-  tv.poster = REELS[i].poster || "";
+  filmIdx = i;
+  const f = FILMS[i];
+  const tall = !!f.tall && portrait.matches;
+  tv.classList.toggle("is-tall", tall);
+  tv.src = tall ? f.tall : f.src;
+  tv.poster = f.poster || "";
+  tv.muted = false;
   tv.play().catch(() => {});
   $$("button", tlist).forEach((b) => b.classList.toggle("is-on", +b.dataset.reel === i));
 }
@@ -133,12 +165,15 @@ function closeTheater() {
   tv.pause();
   theater.hidden = true;
   if (!reduced) bgv.play().catch(() => {});
+  syncLoops();
 }
-document.addEventListener("click", (e) => { if (e.target.closest("[data-theater]")) openTheater(0); });
+document.addEventListener("click", (e) => { const t = e.target.closest("[data-theater]"); if (t) openTheater(+t.dataset.theater || 0); });
 tlist.addEventListener("click", (e) => { const b = e.target.closest("[data-reel]"); if (b) playReel(+b.dataset.reel); });
 $(".theater-close").addEventListener("click", closeTheater);
 theater.addEventListener("click", (e) => { if (e.target === theater) closeTheater(); });
-tv.addEventListener("ended", () => { if (REELS.length > 1) { const n = (REELS.findIndex((r) => tv.src.endsWith(r.src.replace("../", ""))) + 1) % REELS.length; playReel(n); } });
+tv.addEventListener("ended", () => { if (FILMS.length > 1) playReel((filmIdx + 1) % FILMS.length); });
+loopsReady = true;
+syncLoops();
 
 // ---------------- Gallery ----------------
 const PAGE = 24;
