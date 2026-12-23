@@ -1,0 +1,12 @@
+.DS_Store
+# Secrets and local settings: never commit these
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+# Tool output
+node_modules/
+.wrangler/

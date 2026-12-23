@@ -1,0 +1,13 @@
+# Old address -> new address, permanent (301). Read by Cloudflare Pages and Netlify; built by dev-tools/v2/build_pages.py.
+# Addresses that stay the same aren't listed: they are real pages on the new site.
+/automotive/                       /auto-detailing/           301
+/automotive                        /auto-detailing/           301
+/marine/                           /marine-detailing/         301
+/marine                            /marine-detailing/         301
+/paint-protection-film-ppf/        /paint-protection-film/    301
+/paint-protection-film-ppf         /paint-protection-film/    301
+/xpel/                             /paint-protection-film/    301
+/xpel                              /paint-protection-film/    301
+/index.html                        /                          301
+/sitemap_index.xml                 /sitemap.xml               301
+/v2/*                              /:splat                    301

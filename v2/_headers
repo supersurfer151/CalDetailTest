@@ -1,0 +1,23 @@
+# Response headers for the live host (Cloudflare Pages). Built by dev-tools/v2/security_headers.py:
+# edit it there and rebuild, not here. /api/quote sets its own headers in site/functions/api/quote.js.
+# "! Access-Control-Allow-Origin" removes the host's default "*": no other site needs to read these files.
+
+# Keep the host's own preview address out of Google; only callahandetail.com should be indexed.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-/Y5dUPincmUXiCkWeonDXoONJc3UXoYfkK/Dxxd/X8w=' 'sha256-N9v3EnPaUyp6HvI/g75KoK11mUw7quk1fPSwEhREnaU=' 'sha256-SxOVYYd3BlwnSkALhI3As7hpfWmUwG5nOTiI0LiXiZo=' 'sha256-V6CEiIj2f1/alJx+9FVSL1Je9vqBkLoyvqJeMY8hTV4=' 'sha256-mwmxmr4VAZFB/3/5Z9KdDBp/MKPHz2pz4WEyRH1L8Mg=' 'sha256-yv3tqFfL8cFaOdDfV8prxN5T2t9VvM/gI6t2QCoIJzc=' https://challenges.cloudflare.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self'; connect-src 'self'; frame-src https://www.google.com https://challenges.cloudflare.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin
+  ! Access-Control-Allow-Origin
+
+/assets/*
+  Cache-Control: public, max-age=604800
+
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable

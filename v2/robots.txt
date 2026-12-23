@@ -1,0 +1,5 @@
+# For the live site (callahandetail.com). The GitHub test copy is kept out of search by a noindex tag on every page.
+User-agent: *
+Allow: /
+
+Sitemap: https://callahandetail.com/sitemap.xml
